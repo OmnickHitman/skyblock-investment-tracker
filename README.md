@@ -1,21 +1,67 @@
 # Skyblock Investment Tracker
 
-Desktop app (PySide6) for tracking Hypixel Skyblock auction-house investments.
-Prices come from the free SkyCofl / Coflnet API (no Hypixel API key needed).
+A desktop app (Python + PySide6) for tracking Hypixel Skyblock investments: what you paid,
+what it's worth today, and what you've made. Prices come from the free
+[SkyCofl](https://sky.coflnet.com/data) price history.
 
-## Run
-    pip install -r requirements.txt
-    python skyblock_tracker.py
+## Features
+- **Boards** — separate portfolios for each profile, alt or strategy. Favorite the ones you use most;
+  they appear on the start screen.
+- **Start a board blank or from a player** — enter a username or UUID, pick a Skyblock profile, then tick
+  items from the inventory, ender chest, backpacks and personal vault. You only fill in what you paid.
+- **Cost per item or total cost** when adding anything.
+- **Dashboard** — value, invested, unrealized / realized profit, return, profit-by-item, allocation and
+  value-over-time charts.
+- **Record sales** (partial sales supported) and export any board to CSV.
+- **Hypixel API safety** — see below.
+- **First-launch tour**, replayable from the start screen or Settings.
 
-## Build an .exe (optional)
-    pip install pyinstaller
-    pyinstaller --noconsole --onefile --name SkyblockTracker skyblock_tracker.py
+## Run it
+```
+pip install -r requirements.txt
+python run.py
+```
+Python 3.10+.
 
-## Using it
-- **Add investment**: search an item (Coflnet database), enter quantity + cost each (accepts 45m, 1.2b, 250k), date, notes.
-- **Record sale**: select a row, click "Record sale" (qty, sold-for price, date). Partial sales are supported.
-- **Refresh prices**: pulls price history from Coflnet and values your items by the window/method in Settings.
-- **Edit**: double-click a row (you can also delete individual sales there).
-- Data is stored locally in `%APPDATA%\SkyblockTracker\data.json` (or `~/.local/share/SkyblockTracker/`).
+## Hypixel API key and rate limiting
+The key is only needed for importing from a player's storage, and it is saved locally (never in this repo).
+The app protects your key:
+- At most **50 requests per clock minute**. When the budget is used up, requests are refused (not sent)
+  until the next minute and you get a notice saying how long to wait.
+- Every Hypixel response's `RateLimit-Remaining` / `RateLimit-Reset` headers are checked; if the key is
+  nearly exhausted (for example another app uses the same key) or Hypixel returns 429, everything pauses
+  until Hypixel's window resets.
+- The counter is saved to disk, so restarting the app doesn't reset it.
+- Player profiles are cached for 3 minutes, so going back and forth in the wizard doesn't re-request them.
+- A live meter on the start screen and in Settings shows this minute's usage.
 
-Prices provided by SkyCofl - https://sky.coflnet.com/data
+Importing a player costs 1 Hypixel request (the username lookup uses Mojang, which doesn't count).
+SkyCofl requests are sent one at a time and kept under their published limits.
+
+## Data
+Boards, settings and your key live in `%APPDATA%\SkyblockTracker\` on Windows
+(`~/.local/share/SkyblockTracker/` elsewhere). Data from version 1 is migrated automatically into a board
+called "My investments".
+
+## Project layout
+```
+run.py                  entry point
+sbtracker/
+  app.py                main window, navigation, tutorial steps
+  models.py             boards, investments, calculations, storage + migration
+  net.py                HTTP helper, Hypixel budget, SkyCofl limiter
+  hypixel.py            Mojang lookup, profiles, storage parsing, price-tag mapping
+  nbt.py                reader for Hypixel's inventory data
+  coflnet.py            prices and the searchable item catalog
+  wizard.py             new board / add from player storage
+  dialogs.py            add/edit investment, record sale
+  pages/                start screen, all boards, board view, settings
+  tutorial.py           first-launch tour
+tests/test_core.py      python tests/test_core.py
+```
+
+## Building an installer (optional)
+`build.bat` packages the app with PyInstaller and, if Inno Setup 6 is installed, builds
+`installer\SkyblockTracker-Setup.exe`.
+
+Prices provided by SkyCofl. Not affiliated with Hypixel or Mojang.
