@@ -116,14 +116,15 @@ QComboBox QAbstractItemView {{ background: {PANEL}; border: 1px solid {LINE}; pa
     selection-background-color: {HOVER}; selection-color: {TEXT}; }}
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{ width: 0; }}
 
-QTableWidget, QTreeWidget, QListWidget {{ background: {PANEL}; alternate-background-color: #1f1c30;
+QTableView, QTreeView, QListView {{ background: {PANEL}; alternate-background-color: #1f1c30;
     border: 1px solid {LINE}; border-radius: 12px; gridline-color: transparent;
     selection-background-color: #3a3258; selection-color: {TEXT}; }}
-QTableWidget::item {{ padding: 4px 6px; }}
-QTreeWidget::item {{ padding: 4px 2px; }}
-QListWidget::item {{ padding: 7px 10px; border-radius: 8px; }}
-QListWidget::item:hover {{ background: {RAISED}; }}
-QListWidget::item:selected {{ background: #3a3258; }}
+QTableView::item {{ padding: 4px 6px; }}
+QTableView QLineEdit {{ border-radius: 4px; padding: 2px 6px; }}
+QTreeView::item {{ padding: 4px 2px; }}
+QListView::item {{ padding: 7px 10px; border-radius: 8px; }}
+QListView::item:hover {{ background: {RAISED}; }}
+QListView::item:selected {{ background: #3a3258; }}
 QHeaderView {{ background: transparent; }}
 QHeaderView::section {{ background: {PANEL}; color: {MUTED}; border: none; border-bottom: 1px solid {LINE};
     padding: 9px 6px; font-weight: 600; font-size: 9pt; }}
@@ -138,10 +139,10 @@ QScrollBar::handle:horizontal {{ background: {LINE}; border-radius: 4px; min-wid
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ width: 0; height: 0; background: none; }}
 
 QCheckBox {{ spacing: 8px; }}
-QCheckBox::indicator, QTreeWidget::indicator {{ width: 16px; height: 16px; border-radius: 5px;
+QCheckBox::indicator, QTreeView::indicator, QTableView::indicator {{ width: 16px; height: 16px; border-radius: 5px;
     border: 1px solid #4a4470; background: {BG}; }}
-QCheckBox::indicator:checked, QTreeWidget::indicator:checked {{ background: {GOLD}; border-color: {GOLD}; }}
-QTreeWidget::indicator:indeterminate {{ background: #6b5520; border-color: {GOLD}; }}
+QCheckBox::indicator:checked, QTreeView::indicator:checked, QTableView::indicator:checked {{ background: {GOLD}; border-color: {GOLD}; }}
+QTreeView::indicator:indeterminate {{ background: #6b5520; border-color: {GOLD}; }}
 QProgressBar {{ background: {RAISED}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px; }}
 QProgressBar::chunk {{ background: {GOLD}; border-radius: 3px; }}
 QMenu {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 10px; padding: 6px; }}
@@ -234,5 +235,6 @@ def stylesheet(asset_dir) -> str:
     except OSError:
         return QSS
     t, m = (d / "tick.svg").as_posix(), (d / "dash.svg").as_posix()
-    return QSS + (f"\nQCheckBox::indicator:checked, QTreeWidget::indicator:checked {{ image: url({t}); }}"
-                  f"\nQTreeWidget::indicator:indeterminate {{ image: url({m}); background: {BG}; }}\n")
+    return QSS + (f"\nQCheckBox::indicator:checked, QTreeView::indicator:checked, QTableView::indicator:checked "
+                  f"{{ image: url({t}); }}"
+                  f"\nQTreeView::indicator:indeterminate {{ image: url({m}); background: {BG}; }}\n")

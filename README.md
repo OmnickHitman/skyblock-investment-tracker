@@ -12,7 +12,17 @@ what it's worth today, and what you've made. Prices come from the free
 - **Cost per item or total cost** when adding anything.
 - **Dashboard** — value, invested, unrealized / realized profit, return, profit-by-item, allocation and
   value-over-time charts.
-- **Record sales** (partial sales supported) and export any board to CSV.
+- **Import your old sheets** — a documented, plain CSV format ([IMPORT_FORMAT.md](IMPORT_FORMAT.md)); the
+  app can copy ready-made instructions for ChatGPT/Gemini so they convert your spreadsheet for you. Import a
+  file or paste the text, preview it, fix problems, then import as a new board or into an existing one.
+- **Export** a board as an import-ready CSV (backup / move PCs), an Excel workbook or a text summary; back up
+  every board at once from Settings.
+- **Units that can't trip you up** — pick coins / k / M / B next to any amount (or set the default in Settings),
+  see the exact number as you type, get warned when a cost looks like a missing M, and fix many at once with
+  Board options → Fix cost units.
+- **Fast table** — inline editing of costs and dates, multi-select, right-click menu, "bought more of this",
+  delete with Undo, keyboard shortcuts (Del, Enter, F2, Ctrl+D, Ctrl+N, Ctrl+F, F5).
+- **Record sales** (partial sales supported).
 - **Hypixel API safety** — see below.
 - **First-launch tour**, replayable from the start screen or Settings.
 
@@ -53,6 +63,9 @@ sbtracker/
   hypixel.py            Mojang lookup, profiles, storage parsing, price-tag mapping
   nbt.py                reader for Hypixel's inventory data
   coflnet.py            prices and the searchable item catalog
+  io_formats.py         import format (spec + parser) and exports
+  importer.py           import dialog, fix-cost-units dialog
+  table.py              model behind the investments table
   wizard.py             new board / add from player storage
   dialogs.py            add/edit investment, record sale
   pages/                start screen, all boards, board view, settings

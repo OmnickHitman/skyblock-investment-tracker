@@ -37,19 +37,51 @@ def fmt_qty(q) -> str:
     return f"{q:,.0f}" if float(q).is_integer() else f"{q:,.2f}"
 
 
-def parse_coins(text: str) -> float:
-    """Accepts '45m', '1.2b', '250k', '1,500,000'. Raises ValueError."""
-    t = str(text).strip().lower().replace(",", "").replace("_", "").replace(" ", "")
+UNITS = {"coins": 1.0, "k": 1e3, "m": 1e6, "b": 1e9}
+UNIT_LABELS = [("coins", "coins"), ("k", "thousands (k)"), ("m", "millions (M)"), ("b", "billions (B)")]
+SUFFIX = {"k": 1e3, "m": 1e6, "b": 1e9, "t": 1e12}
+
+
+def parse_coins(text: str, unit: str = "coins") -> float:
+    """'45m', '1.2b', '250k', '1,500,000' -> coins. A plain number is multiplied by `unit`
+    (coins / k / m / b). An explicit suffix always wins. Raises ValueError."""
+    t = str(text).strip().lower().replace("_", "").replace(" ", "")
+    explicit_coins = False
+    for word, suf in (("thousand", "k"), ("million", "m"), ("mil", "m"), ("billion", "b"), ("bil", "b"),
+                      ("coins", ""), ("coin", "")):
+        if t.endswith(word):
+            t = t[: -len(word)] + suf
+            explicit_coins = suf == ""
+            break
     if not t:
         raise ValueError("empty")
-    mult = 1.0
-    if t[-1] in "kmbt":
-        mult = {"k": 1e3, "m": 1e6, "b": 1e9, "t": 1e12}[t[-1]]
+    if "," in t:
+        if t.count(",") == 1 and "." not in t and len(t.split(",")[1]) not in (0, 3):
+            t = t.replace(",", ".")  # European decimal comma, e.g. 12,5m
+        else:
+            t = t.replace(",", "")
+    mult = 1.0 if explicit_coins else UNITS.get(unit, 1.0)
+    if t[-1] in SUFFIX:
+        mult = SUFFIX[t[-1]]
         t = t[:-1]
     value = float(t) * mult
-    if value < 0:
-        raise ValueError("negative")
+    if value < 0 or value != value or value == float("inf"):
+        raise ValueError("invalid")
     return value
+
+
+def exact_coins(n: float) -> str:
+    """12500000 -> '12,500,000'."""
+    return f"{n:,.2f}".rstrip("0").rstrip(".")
+
+
+def looks_like_wrong_unit(cost: float | None, price: float | None) -> bool:
+    """True when a cost is tiny compared with the market price, e.g. 12.5 typed for 12.5M."""
+    if cost is None or cost <= 0 or cost >= 10_000:
+        return False
+    if price is None:
+        return cost < 1_000
+    return price >= 100 * cost
 
 
 def raw_coins(n: float | None) -> str:

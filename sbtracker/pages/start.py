@@ -15,6 +15,8 @@ class StartPage(QWidget):
     all_boards = Signal()
     settings = Signal()
     tutorial = Signal()
+    howto = Signal()
+    import_board = Signal()
 
     def __init__(self, ctx):
         super().__init__()
@@ -74,6 +76,25 @@ class StartPage(QWidget):
         self.grid.setSpacing(12)
         fl.addLayout(self.grid)
         v.addWidget(self.fav_box)
+
+        self.sheet_box = QFrame()
+        self.sheet_box.setObjectName("panel")
+        sb = QHBoxLayout(self.sheet_box)
+        sb.setContentsMargins(20, 14, 16, 14)
+        sb.setSpacing(12)
+        ic = label()
+        ic.setPixmap(theme.icon_pixmap("file", theme.GOLD, 20))
+        sb.addWidget(ic)
+        col2 = QVBoxLayout()
+        col2.setSpacing(2)
+        col2.addWidget(label("Bring your existing sheet", "h3"))
+        col2.addWidget(label("Moving from Excel or Google Sheets? See the import format, or import a file now.",
+                             "muted", wrap=True))
+        sb.addLayout(col2, 1)
+        self.howto_btn = button("How to import your sheets", "help", slot=self.howto.emit)
+        sb.addWidget(self.howto_btn)
+        sb.addWidget(button("Import a board", "download", slot=self.import_board.emit))
+        v.addWidget(self.sheet_box)
 
         self.key_panel = ApiKeyPanel(ctx)
         v.addWidget(self.key_panel)

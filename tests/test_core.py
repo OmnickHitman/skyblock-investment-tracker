@@ -174,6 +174,55 @@ def test_store_migration_and_calcs():
         assert s2.boards[0].investments[1].cost_per is None
 
 
+def test_units():
+    from sbtracker.util import looks_like_wrong_unit
+    assert parse_coins("12.5", "m") == 12.5e6
+    assert parse_coins("12.5k", "m") == 12_500          # a suffix always wins
+    assert parse_coins("12,5m") == 12.5e6               # decimal comma
+    assert parse_coins("12.5 mil") == 12.5e6
+    assert parse_coins("300 coins", "m") == 300         # explicit coins wins too
+    assert looks_like_wrong_unit(12.5, 12.5e6)
+    assert not looks_like_wrong_unit(12.5e6, 12.5e6)
+    assert not looks_like_wrong_unit(3.0, 4.0)          # genuinely cheap item
+    assert looks_like_wrong_unit(12.5, None)            # no price yet: under 1,000 is suspicious
+
+
+def test_import_format():
+    from sbtracker import io_formats as f
+    from sbtracker.models import Board
+
+    r = f.parse_text(f.TEMPLATE_CSV)
+    assert not r.errors and r.board_name == "Skin flips" and r.unit == "m"
+    assert [l.qty for l in r.lots] == [1, 4, 2, 64, 1]
+    paladin = [l for l in r.lots if l.name.startswith("Paladin")]
+    assert len(paladin) == 2 and paladin[0].cost_each == 38e6 and paladin[1].cost_each == 41.5e6  # kept apart
+    assert paladin[0].sale == {"qty": 2.0, "price": 55e6, "date": "2026-12-01"}
+    assert r.lots[3].cost_each == 121.6e6 / 64          # total_cost / quantity
+    assert r.lots[4].cost_each is None                  # unknown cost allowed
+
+    # unit override, AI code fences, semicolons and header aliases
+    messy = "```csv\n# board: X\nName;Qty;Price each;Date\nHyperion;1;905;2026-11-12\nTotal;;;\n```"
+    r = f.parse_text(messy, unit_override="m")
+    assert [(l.name, l.cost_each, l.line) for l in r.lots] == [("Hyperion", 905e6, 4)]
+    assert any("totals" in w for w in r.warnings)
+
+    bad = f.parse_text("item,quantity,sold_quantity,sold_each\nA,2,3,5m\nB,x\n,1")
+    assert len(bad.errors) == 3 and not bad.lots
+
+    # export -> import round trip keeps every number, split sales rejoin into one purchase
+    b = Board(id="x", name="RT")
+    b.investments = [
+        Investment(id="1", name="Skin", tag="SKIN", qty=6, cost_per=38e6, date="2026-11-20", notes="a, b",
+                   sales=[{"qty": 2, "price": 55e6, "date": "2026-12-01"}, {"qty": 1, "price": 60e6, "date": ""}]),
+        Investment(id="2", name="Skin", tag="SKIN", qty=2, cost_per=41.5e6, date="2026-11-25"),
+        Investment(id="3", name="Necron's Handle", tag="NECRON_HANDLE", qty=1, cost_per=None),
+    ]
+    back = f.group_lots(f.parse_text(f.import_csv_text(b)).lots)
+    assert [(i.name, i.qty, i.cost_per, i.date, i.notes, len(i.sales)) for i in back] == \
+        [("Skin", 6, 38e6, "2026-11-20", "a, b", 2), ("Skin", 2, 41.5e6, "2026-11-25", "", 0),
+         ("Necron's Handle", 1, None, "", "", 0)]
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

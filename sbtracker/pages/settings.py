@@ -1,11 +1,16 @@
 """Settings page."""
 from __future__ import annotations
 
+from datetime import datetime
+from pathlib import Path
+
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+                               QMessageBox, QVBoxLayout, QWidget)
 
+from .. import io_formats
+from ..util import UNIT_LABELS
 from ..widgets import button, label
 from .common import ApiKeyPanel, scroll_page
 
@@ -65,9 +70,17 @@ class SettingsPage(QWidget):
         form.addRow("Price window", self.duration)
         form.addRow("Value items by", self.mode)
         form.addRow("Selling fees", self.tax)
+        self.unit = QComboBox()
+        for key, text in UNIT_LABELS:
+            self.unit.addItem(text, key)
+        self.unit.setCurrentIndex(max(0, self.unit.findData(s.get("plain_unit", "coins"))))
+        form.addRow("Plain numbers mean", self.unit)
         form.addRow("Auto-refresh open board", self.auto)
         pl.addLayout(form)
         pl.addWidget(self.on_open)
+        pl.addWidget(label("“Plain numbers mean” decides how an amount like 12.5 is read when you type it without "
+                           "k, m or b — set it to millions if that's how you think in coins. It also sets the "
+                           "default in the add, sale and import screens.", "small", wrap=True))
         pl.addWidget(label("“Price window” and “Value items by” decide how each item's current price is worked out "
                            "from SkyCofl's sales history. Selling fees are taken off sale and market prices in "
                            "profit figures; leave it at 0 to ignore fees.", "small", wrap=True))
@@ -84,6 +97,7 @@ class SettingsPage(QWidget):
         ml.addWidget(label("Help and data", "h3"))
         row = QHBoxLayout()
         row.addWidget(button("Replay the tutorial", "help", slot=self.tutorial.emit))
+        row.addWidget(button("Back up all boards…", "download", slot=self.backup))
         row.addWidget(button("Open data folder", "folder",
                              slot=lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(ctx.store.dir)))))
         row.addStretch(1)
@@ -93,10 +107,30 @@ class SettingsPage(QWidget):
         v.addWidget(misc)
         v.addStretch(1)
 
-        for w in (self.duration, self.mode, self.auto):
+        for w in (self.duration, self.mode, self.auto, self.unit):
             w.currentIndexChanged.connect(lambda *_: self.save())
         self.tax.valueChanged.connect(lambda *_: self.save())
         self.on_open.toggled.connect(lambda *_: self.save())
+
+    def reload(self):
+        """Pick up values changed elsewhere (e.g. the unit chosen in a dialog)."""
+        self.unit.blockSignals(True)
+        self.unit.setCurrentIndex(max(0, self.unit.findData(self.ctx.store.settings.get("plain_unit", "coins"))))
+        self.unit.blockSignals(False)
+        self.key_panel.reload()
+
+    def backup(self):
+        folder = QFileDialog.getExistingDirectory(self, "Choose a folder for the backup", str(Path.home()))
+        if not folder:
+            return
+        target = Path(folder) / f"Skyblock Tracker backup {datetime.now():%Y-%m-%d %H%M}"
+        try:
+            files = io_formats.backup_all(self.ctx.store.boards, target)
+        except OSError as e:
+            QMessageBox.warning(self, "Backup", f"Couldn't write the backup: {e}")
+            return
+        self.ctx.toast(f"Saved {len(files)} board(s) to “{target.name}”. Each file can be imported again.",
+                       "success")
 
     def save(self):
         s = self.ctx.store.settings
@@ -106,6 +140,7 @@ class SettingsPage(QWidget):
         s["tax"] = self.tax.value()
         s["refresh_on_open"] = self.on_open.isChecked()
         s["auto_minutes"] = self.auto.currentData()
+        s["plain_unit"] = self.unit.currentData()
         if price_changed:  # cached prices were computed with the old window/method
             for b in self.ctx.store.boards:
                 b.last_refresh = ""

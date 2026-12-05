@@ -174,6 +174,7 @@ DEFAULT_SETTINGS = {
     "tax": 0.0,                 # % taken off when selling
     "refresh_on_open": True,    # refresh a board's prices when it is opened (if stale)
     "auto_minutes": 0,          # 0 = off
+    "plain_unit": "coins",      # what a plain number like 12.5 means: coins | k | m | b
     "hypixel_key": "",
     "tutorial_done": False,
 }

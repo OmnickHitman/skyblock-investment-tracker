@@ -1,8 +1,9 @@
 """Reusable widgets: background tasks, stat cards, toasts, segmented control, API usage meter."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QObject, QPropertyAnimation, QSize, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor
+import threading
+
+from PySide6.QtCore import QObject, QPropertyAnimation, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QButtonGroup, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
                                QProgressBar, QPushButton, QSizePolicy, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -17,19 +18,27 @@ from .util import tone
 _TASKS: set = set()
 
 
-class Task(QThread):
+class Task(QObject):
+    """Runs fn in a daemon Python thread and reports back on the UI thread.
+
+    Daemon threads can't block or crash app exit the way a still-running QThread can."""
     ok = Signal(object)
     fail = Signal(object)
+    finished = Signal()
 
     def __init__(self, fn, *args, **kwargs):
         super().__init__()
         self.fn, self.args, self.kwargs = fn, args, kwargs
 
-    def run(self):
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
         try:
             self.ok.emit(self.fn(*self.args, **self.kwargs))
         except Exception as e:  # delivered to the UI thread
             self.fail.emit(e)
+        self.finished.emit()
 
 
 def run_task(fn, *args, on_ok=None, on_fail=None, **kwargs) -> Task:
@@ -170,7 +179,7 @@ class Toast(QFrame):
     COLORS = {"info": theme.BLUE, "success": theme.GREEN, "warn": theme.AMBER, "error": theme.RED}
     ICONS = {"info": "info", "success": "check", "warn": "alert", "error": "alert"}
 
-    def __init__(self, parent, text: str, kind: str):
+    def __init__(self, parent, text: str, kind: str, action=None):
         super().__init__(parent)
         c = self.COLORS.get(kind, theme.BLUE)
         self.setStyleSheet(f"QFrame {{ background: {theme.RAISED}; border: 1px solid {theme.LINE};"
@@ -187,7 +196,15 @@ class Toast(QFrame):
         lb.setMinimumWidth(260)
         lb.setMaximumWidth(340)
         lay.addWidget(lb, 1)
-        self.setMaximumWidth(400)
+        self.action_btn = None
+        if action:
+            self.action_btn = QPushButton(action[0])
+            self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.action_btn.setStyleSheet(f"QPushButton {{ background: transparent; border: 1px solid {c};"
+                                          f" border-radius: 7px; color: {c}; padding: 4px 10px; font-weight: 600; }}"
+                                          f" QPushButton:hover {{ background: {theme.HOVER}; }}")
+            lay.addWidget(self.action_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.setMaximumWidth(460)
         self.eff = QGraphicsOpacityEffect(self)
         self.setGraphicsEffect(self.eff)
         self.anim = QPropertyAnimation(self.eff, b"opacity", self)
@@ -199,8 +216,14 @@ class ToastManager(QObject):
         self.host = host
         self.toasts: list[Toast] = []
 
-    def show(self, text: str, kind: str = "info", ms: int = 4500):
-        t = Toast(self.host, text, kind)
+    def show(self, text: str, kind: str = "info", ms: int = 4500, action=None):
+        """action = (button text, callback) — e.g. ("Undo", restore)."""
+        t = Toast(self.host, text, kind, action)
+        if action:
+            def run():
+                self._dismiss(t)
+                action[1]()
+            t.action_btn.clicked.connect(run)
         t.adjustSize()
         t.show()
         t.raise_()

@@ -1,0 +1,8 @@
+# board: Skin flips
+# amounts: millions
+item,tag,quantity,cost_each,total_cost,bought_on,sold_quantity,sold_each,sold_total,sold_on,notes
+Hyperion,HYPERION,1,905,,2026-11-12,,,,,
+Paladin Mineral Helmet Skin,,4,38,,2026-11-20,2,55,,2026-12-01,bought from AH
+Paladin Mineral Helmet Skin,,2,41.5,,2026-11-25,,,,,second batch
+Wither Catalyst,WITHER_CATALYST,64,,121.6,2026-11-02,,,,,
+Necron's Handle,,1,,,,,,,,cost unknown

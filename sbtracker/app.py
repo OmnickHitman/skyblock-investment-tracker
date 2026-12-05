@@ -8,7 +8,9 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QWidget
 
 from . import theme, tutorial
 from .context import AppContext
+from .importer import ImportDialog
 from .pages.board import BoardPage
+from .pages.howto import HowToPage
 from .pages.boards import BoardsPage
 from .pages.settings import SettingsPage
 from .pages.start import StartPage
@@ -16,7 +18,7 @@ from .widgets import ToastManager, run_task
 from .wizard import BoardWizard
 
 APP_NAME = "Skyblock Investment Tracker"
-START, BOARDS, BOARD, SETTINGS = range(4)
+START, BOARDS, BOARD, SETTINGS, HOWTO = range(5)
 
 
 class MainWindow(QMainWindow):
@@ -41,7 +43,8 @@ class MainWindow(QMainWindow):
         self.boards = BoardsPage(self.ctx)
         self.board_page = BoardPage(self.ctx)
         self.settings = SettingsPage(self.ctx)
-        for w in (self.start, self.boards, self.board_page, self.settings):
+        self.howto = HowToPage(self.ctx)
+        for w in (self.start, self.boards, self.board_page, self.settings, self.howto):
             self.stack.addWidget(w)
         self.prev_page = START
 
@@ -50,6 +53,11 @@ class MainWindow(QMainWindow):
         self.start.all_boards.connect(self.show_boards)
         self.start.settings.connect(self.show_settings)
         self.start.tutorial.connect(self.start_tutorial)
+        self.start.howto.connect(self.show_howto)
+        self.start.import_board.connect(self.import_board)
+        self.howto.back.connect(self.close_howto)
+        self.howto.import_board.connect(self.import_board)
+        self.board_page.show_howto.connect(self.show_howto)
         self.boards.open_board.connect(self.open_board)
         self.boards.new_board.connect(self.new_board)
         self.boards.home.connect(self.show_start)
@@ -80,7 +88,7 @@ class MainWindow(QMainWindow):
 
     def show_settings(self):
         self.prev_page = self.stack.currentIndex()
-        self.settings.key_panel.reload()
+        self.settings.reload()
         self.stack.setCurrentIndex(SETTINGS)
 
     def close_settings(self):
@@ -93,6 +101,27 @@ class MainWindow(QMainWindow):
             self.start.refresh()
             page = START if page != BOARD else page
         self.stack.setCurrentIndex(page)
+
+    def show_howto(self):
+        if self.stack.currentIndex() != HOWTO:
+            self.howto_prev = self.stack.currentIndex()
+        self.stack.setCurrentIndex(HOWTO)
+
+    def close_howto(self):
+        page = getattr(self, "howto_prev", START)
+        if page == START:
+            self.show_start()
+        elif page == BOARDS:
+            self.show_boards()
+        else:
+            self.stack.setCurrentIndex(page)
+
+    def import_board(self):
+        dlg = ImportDialog(self, self.ctx)
+        dlg.show_help.connect(lambda: (dlg.reject(), self.show_howto()))
+        if dlg.exec() and dlg.result_board:
+            self.ctx.toast(f"Imported “{dlg.result_board.name}” with {len(dlg.added)} investment(s).", "success")
+            self.open_board(dlg.result_board)
 
     def new_board(self):
         dlg = BoardWizard(self, self.ctx)
@@ -145,6 +174,10 @@ class MainWindow(QMainWindow):
             dict(prepare=on_start, target=lambda: sp.all_btn, title="All boards",
                  body="See every board with its value, profit and return. Search, sort, rename, recolor "
                       "or delete boards from there."),
+            dict(prepare=on_start, target=lambda: sp.sheet_box, title="Bring your existing sheet",
+                 body="Already tracking in Excel or Google Sheets? <b>How to import your sheets</b> shows the exact "
+                      "format and gives you instructions to paste into ChatGPT or Gemini along with your sheet. "
+                      "Then import the result as a new board."),
             dict(prepare=on_start, target=lambda: sp.key_panel, title="Your Hypixel API key",
                  body="Only needed to import from a player's storage. The app never uses more than "
                       "<b>50 requests a minute</b>; if it gets there, requests pause until the next minute. "
@@ -164,17 +197,25 @@ class MainWindow(QMainWindow):
                       "worked out (average, median or latest) in Settings."),
             dict(prepare=on_board(0), target=lambda: bp.add_btn, title="Add investments",
                  body="Add an item <b>manually</b> by searching the full Skyblock item list, entering either "
-                      "the cost per item or the total you paid. Or add more <b>from a player's storage</b>."),
+                      "the cost per item or the total you paid. Pick coins, k, M or B next to the amount so "
+                      "12.5 means what you think. You can also add <b>from a player's storage</b> or "
+                      "<b>import a sheet</b>."),
             dict(prepare=on_board(1), target=lambda: bp.table, title="The investments table",
-                 body="Every investment with its cost, current price, profit and daily sales volume. Click a "
-                      "column header to sort, and double-click a row to edit it. "
-                      f"<span style='color:{theme.AMBER}'>Add cost</span> marks items you haven't priced yet."),
+                 body="Every purchase with its cost, current price, profit and daily sales volume. Click a column "
+                      "header to sort. Double-click a <b>cost</b> or <b>date</b> to change it right in the table, "
+                      "or double-click anywhere else to open the full editor. Right-click for more, and select "
+                      f"several rows to delete them together. <span style='color:{theme.AMBER}'>Add cost</span> "
+                      "marks items without a cost; a ⚠ marks costs that look like a missing M."),
             dict(prepare=on_board(1), target=lambda: [bp.sale_btn, bp.edit_btn, bp.del_btn],
                  title="Record sales",
                  body="Select a row, then <b>Record sale</b> when you sell some or all of it. Partial sales "
                       "are fine; the profit moves from unrealized to realized."),
+            dict(prepare=on_board(1), target=lambda: bp.export_btn, title="Export",
+                 body="Save a board as an import-ready CSV (a backup you can import again), an Excel workbook, "
+                      "or a text summary to share."),
             dict(prepare=on_board(1), target=lambda: bp.more_btn, title="Board options",
-                 body="Rename the board, change its color, favorite it, or delete it."),
+                 body="Fix cost units in bulk, import into this board, rename it, change its color, favorite it, "
+                      "or delete it."),
             dict(prepare=on_start, target=lambda: sp.help_btn, title="You're all set",
                  body="Replay this tour any time from <b>Tutorial</b> here or from Settings. "
                       "Start by creating your first board."),

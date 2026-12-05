@@ -19,9 +19,9 @@ class AppContext:
     def key(self) -> str:
         return (self.store.settings.get("hypixel_key") or "").strip()
 
-    def toast(self, text: str, kind: str = "info"):
+    def toast(self, text: str, kind: str = "info", action=None, ms: int = 4500):
         if self.toasts:
-            self.toasts.show(text, kind)
+            self.toasts.show(text, kind, ms, action)
 
     def toast_error(self, err):
         if self.toasts:

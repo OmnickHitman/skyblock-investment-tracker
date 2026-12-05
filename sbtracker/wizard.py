@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 from . import hypixel, theme
 from .models import BOARD_COLORS, Board, Investment, new_id, now_iso
 from .net import ApiError, RateLimited
-from .util import fmt_coins, fmt_qty, parse_coins
+from .util import UNIT_LABELS, fmt_qty, parse_coins
 from .widgets import button, label, run_task
 
 APP = "Skyblock Investment Tracker"
@@ -256,6 +256,15 @@ class BoardWizard(QDialog):
         self.combine.toggled.connect(lambda *_: self.fill_cost_table())
         top.addWidget(self.combine)
         top.addStretch(1)
+        top.addWidget(label("Plain numbers are in", "muted"))
+        self.cost_unit = QComboBox()
+        for key, text in UNIT_LABELS:
+            self.cost_unit.addItem(text, key)
+        self.cost_unit.setCurrentIndex(max(0, self.cost_unit.findData(
+            self.ctx.store.settings.get("plain_unit", "coins"))))
+        self.cost_unit.setToolTip("How to read a plain number like 12.5. A suffix (12.5m) always wins.")
+        self.cost_unit.currentIndexChanged.connect(self.unit_changed)
+        top.addWidget(self.cost_unit)
         lay.addLayout(top)
         self.cost_tbl = QTableWidget(0, 5)
         self.cost_tbl.setHorizontalHeaderLabels(["Item", "Qty", "From", "Cost is…", "Amount"])
@@ -536,7 +545,7 @@ class BoardWizard(QDialog):
             mode.addItems(["Per item", "For all"])
             t.setCellWidget(r, 3, mode)
             amt = QLineEdit()
-            amt.setPlaceholderText("e.g. 12m")
+            amt.setPlaceholderText("e.g. 12.5m")
             t.setCellWidget(r, 4, amt)
             row["mode"], row["amt"] = mode, amt
         if self.mode == "new":
@@ -546,6 +555,10 @@ class BoardWizard(QDialog):
             self.subtitle.setText(f"{len(self.cost_rows)} investment(s) will be added to “{self.board.name}”.")
         self.subtitle.show()
 
+    def unit_changed(self):
+        self.ctx.store.settings["plain_unit"] = self.cost_unit.currentData()
+        self.ctx.store.save()
+
     def finish(self):
         today = date.today().isoformat()
         invs = []
@@ -554,13 +567,20 @@ class BoardWizard(QDialog):
             cost = None
             if text:
                 try:
-                    v = parse_coins(text)
+                    v = parse_coins(text, self.cost_unit.currentData())
                 except ValueError:
                     self.status.setStyleSheet(f"color: {theme.RED};")
                     self.status.setText(f"Row {i + 1} ({row['name']}): “{text}” isn't a valid amount.")
                     row["amt"].setFocus()
                     return
                 cost = v / max(row["qty"], 1) if row["mode"].currentIndex() == 1 else v
+            if cost is not None and cost < 1_000 and not getattr(self, "_unit_confirmed", False):
+                ans = QMessageBox.question(self, APP, f"“{row['name']}” works out to only {cost:g} coins each. "
+                                                      "Are your amounts in coins?\n\nChoose No to switch "
+                                                      "“Plain numbers are in” to millions first.")
+                if ans != QMessageBox.StandardButton.Yes:
+                    return
+                self._unit_confirmed = True
             invs.append(Investment(id=new_id(), name=row["name"], tag=row["tag"], qty=row["qty"], cost_per=cost,
                                    date=today, rarity=row["rarity"], source=", ".join(row["sources"])))
         p = self.current_profile()
