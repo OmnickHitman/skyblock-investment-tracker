@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+installer/
+*.spec
+*.log
+# local app data (never commit API keys)
+data.json
+hypixel_usage.json
+items.json
