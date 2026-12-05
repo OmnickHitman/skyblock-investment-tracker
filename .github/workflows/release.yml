@@ -1,0 +1,82 @@
+# Builds the Windows app and publishes it on the Releases page.
+# Runs when a version tag like v2.1.0 is pushed (or by hand from the Actions tab).
+name: Build and release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Run tests
+        run: python tests/test_core.py
+
+      - name: Work out the version
+        id: v
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $v = $env:GITHUB_REF_NAME.TrimStart('v') } else { $v = '0.0.0' }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build the app
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name SkyblockTracker
+          --icon assets/icon.ico --add-data "assets;assets"
+          --exclude-module numpy --exclude-module PIL --exclude-module lxml --exclude-module tkinter
+          run.py
+
+      - name: Self-test the built app
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\SkyblockTracker\SkyblockTracker.exe" -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Self-test failed with exit code $($p.ExitCode)" }
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=${{ steps.v.outputs.version }}" installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Make the portable zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\SkyblockTracker -DestinationPath installer\SkyblockTracker-portable.zip
+
+      - name: Keep the files on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: SkyblockTracker-${{ steps.v.outputs.version }}
+          path: installer/*
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            installer/SkyblockTracker-Setup.exe
+            installer/SkyblockTracker-portable.zip
+          body: |
+            ## Download
+            - **SkyblockTracker-Setup.exe** — recommended. Run it, click through, and the app appears in the Start menu (and on your desktop if you tick the box). No Python needed.
+            - **SkyblockTracker-portable.zip** — no install: unzip anywhere and run `SkyblockTracker.exe`.
+
+            Windows may say "Windows protected your PC" because the app isn't code-signed yet: click **More info → Run anyway**. The source is all in this repo.
+
+            Your boards and settings live in `%APPDATA%\SkyblockTracker`, so updating never touches them.

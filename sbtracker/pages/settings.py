@@ -104,6 +104,8 @@ class SettingsPage(QWidget):
         ml.addLayout(row)
         ml.addWidget(label(f"Boards and your API key are saved on this computer in {ctx.store.dir}", "small",
                            wrap=True))
+        from .. import __version__
+        ml.addWidget(label(f"Version {__version__}", "faint"))
         v.addWidget(misc)
         v.addStretch(1)
 

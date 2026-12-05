@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMainWindow, QStackedWidget, QWidget, QVBoxLayout
 
 from . import theme, tutorial
@@ -28,7 +30,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(APP_NAME)
         self.resize(1360, 880)
         self.setMinimumSize(1080, 700)
-        self.setWindowIcon(theme.icon("coins", theme.GOLD, 64))
+        self.setWindowIcon(app_icon())
 
         host = QWidget()
         host.setObjectName("page")
@@ -243,10 +245,41 @@ class MainWindow(QMainWindow):
         super().closeEvent(e)
 
 
+def resource(rel: str) -> Path:
+    """Path to a bundled file, both from source and inside the packaged .exe."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / rel
+
+
+def app_icon() -> QIcon:
+    p = resource("assets/icon.png")
+    return QIcon(str(p)) if p.exists() else theme.icon("coins", theme.GOLD, 64)
+
+
+def selftest() -> int:
+    """Build every page off-screen; returns 0 when the app loads."""
+    app = QApplication(sys.argv)
+    ctx = AppContext()
+    ctx.store.settings["tutorial_done"] = True
+    app.setStyleSheet(theme.stylesheet(ctx.store.dir / "ui"))
+    win = MainWindow(ctx)
+    win.show()
+    for page in (win.show_boards, win.show_settings, win.show_howto, win.show_start):
+        page()
+        app.processEvents()
+    from . import io_formats
+    assert io_formats.parse_text(io_formats.TEMPLATE_CSV).lots
+    import openpyxl  # noqa: F401  (Excel export must be bundled)
+    win.close()
+    print("selftest ok")
+    return 0
+
+
 def main():
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setFont(theme.app_font())
+    app.setWindowIcon(app_icon())
     ctx = AppContext()
     app.setStyleSheet(theme.stylesheet(ctx.store.dir / "ui"))
     win = MainWindow(ctx)
